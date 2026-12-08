@@ -1,0 +1,3 @@
+{$WEBUI_DOMAIN} {
+	reverse_proxy webui:8080
+}

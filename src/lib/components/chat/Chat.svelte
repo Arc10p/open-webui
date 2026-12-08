@@ -170,6 +170,7 @@
 
 	import Banner from '../common/Banner.svelte';
 	import MessageInput from '$lib/components/chat/MessageInput.svelte';
+	import UpstreamSession from './UpstreamSession.svelte';
 	import Messages from '$lib/components/chat/Messages.svelte';
 	import Navbar from '$lib/components/chat/Navbar.svelte';
 	import ChatStatus from './ChatStatus.svelte';
@@ -573,6 +574,31 @@
 	$: canOpenArtifacts = !embedded || !!onOpenArtifacts;
 
 	let chat: any = null;
+	let creatingUpstreamSession = false;
+	const isUpstreamSession = (item: any) => !!item?.id && item.meta?.upstream_session_id === item.id;
+	$: upstreamSession = isUpstreamSession(chat);
+	const createUpstreamSession = async () => {
+		if (creatingUpstreamSession || $chatId || prompt.trim() || files.length || $temporaryChat) return;
+		creatingUpstreamSession = true;
+		try {
+			const response = await fetch(`${WEBUI_API_BASE_URL}/external-chats`, {
+				method: 'POST',
+				headers: {
+					Authorization: `Bearer ${localStorage.token}`,
+					'Content-Type': 'application/json'
+				},
+				body: '{}'
+			});
+			const data = await response.json();
+			if (!response.ok || !data.id) throw new Error(data.detail ?? '无法创建上游会话。');
+			await goto(`/c/${encodeURIComponent(data.id)}`);
+			void refreshChatList(localStorage.token);
+		} catch (cause) {
+			toast.error(String(cause));
+		} finally {
+			creatingUpstreamSession = false;
+		}
+	};
 	// A folder on a machine fixes it for its chats. One per chat or model is only suggested.
 	let machineFixed = false;
 	const checkFolderMachine = async (id: string | null) => {
@@ -3677,6 +3703,27 @@
 
 		if (loadedChat) {
 			chat = loadedChat;
+			if (isUpstreamSession(loadedChat)) {
+				// Only the native chat record is local; never put upstream history into the
+				// ordinary composer, memory pipeline, or chat snapshots.
+				history = { messages: {}, currentId: null };
+				cachedHistory = null;
+				chatVariables = {};
+				params = {};
+				chatFiles = [];
+				files = [];
+				prompt = '';
+				selectedModels = [];
+				selectedMachineId.set(null);
+				machineContext = null;
+				chatTodos = [];
+				serverContextUsage = null;
+				runIds = null;
+				chatTitle.set(loadedChat.title);
+				loading = false;
+				if (tabbed) await onEmbeddedChatTitle?.(id, loadedChat.title);
+				return true;
+			}
 
 			const chatContent = chat.chat;
 			chatVariables = chat?.variables ?? {};
@@ -5026,6 +5073,7 @@
 			bridge: bridgeRequest = null
 		}: { _raw?: boolean; bridge?: { userMessageId: string; modelId: string } | null } = {}
 	): Promise<BridgeSubmission> => {
+		if (isUpstreamSession(chat)) return { status: 'rejected' };
 		if (embedded && onBeforeNoteSubmit) {
 			try {
 				await onBeforeNoteSubmit();
@@ -6109,7 +6157,7 @@
 	};
 
 	const saveChatHandler = async (_chatId, history) => {
-		if (isShared) return;
+		if (isShared || isUpstreamSession(chat)) return;
 		if ($chatId == _chatId) {
 			if (!$temporaryChat) {
 				chat = await updateChatById(localStorage.token, _chatId, {
@@ -6130,6 +6178,7 @@
 	};
 
 	const saveControls = async (models: string[] | null = null) => {
+		if (isUpstreamSession(chat)) return;
 		if (isShared && !chat?.write_access) return;
 		if (!$chatId || $temporaryChat || chat?.id !== $chatId) return;
 		// Model choices are passed explicitly; automatic fallbacks must not be saved.
@@ -6772,12 +6821,29 @@
 					{/if}
 					<div
 						id="chat-pane"
+						class:pt-12={upstreamSession && !embedded && !fullWidthTabs}
 						class="flex min-h-0 flex-col flex-auto z-10 w-full @container {embeddedCollapsed
 							? 'overflow-visible'
 							: 'overflow-auto'}"
 					>
 						<div class="sr-only" aria-live="polite" aria-atomic="true">{liveStatus}</div>
-						{#if (!embedded && $settings?.landingPageMode === 'chat' && !$selectedFolder) || (!contextOnly && createMessagesList(history, history.currentId).length > 0)}
+						{#if !embedded && !contextOnly && !loading && !$chatId && !$temporaryChat && $config?.features?.enable_external_chats}
+							<div class="mx-auto flex w-full max-w-3xl justify-center px-4 pt-2" class:mt-12={!fullWidthTabs}>
+								<button type="button" on:click={createUpstreamSession}
+									disabled={creatingUpstreamSession || !!prompt.trim() || files.length > 0}
+									title="仅在空白新会话选择来源，不迁移已有消息"
+									class="rounded-lg px-3 py-1.5 text-xs text-base-500 hover:bg-base-100 hover:text-base-900 disabled:opacity-50 dark:hover:bg-base-800 dark:hover:text-base-100">
+									此会话使用上游
+								</button>
+							</div>
+						{/if}
+						{#if upstreamSession}
+							{#if isShared}
+								<p class="p-4 text-sm text-base-500">这条上游会话只对所有者可见。</p>
+							{:else}
+								{#key chat.id}<UpstreamSession chatId={chat.id} {inputId} />{/key}
+							{/if}
+						{:else if (!embedded && $settings?.landingPageMode === 'chat' && !$selectedFolder) || (!contextOnly && createMessagesList(history, history.currentId).length > 0)}
 							<div
 								class=" pb-2.5 flex flex-col justify-between w-full flex-auto overflow-auto h-0 max-w-full z-10 scrollbar-hidden"
 								class:hidden={embeddedCollapsed}

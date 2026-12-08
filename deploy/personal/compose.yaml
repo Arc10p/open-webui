@@ -1,0 +1,53 @@
+name: open-webui-personal
+
+services:
+  webui:
+    build:
+      context: ../..
+      args:
+        USE_OLLAMA: "false"
+        USE_CUDA: "false"
+        USE_SLIM: "true"
+    image: arc10p/open-webui-personal:local
+    restart: unless-stopped
+    environment:
+      ENABLE_OLLAMA_API: "false"
+      ENABLE_OPENAI_API: "true"
+      WEBUI_AUTH: "true"
+      WEBUI_SECRET_KEY: "${WEBUI_SECRET_KEY:?Set WEBUI_SECRET_KEY}"
+      ENABLE_SIGNUP: "false"
+      ENABLE_INITIAL_ADMIN_SIGNUP: "false"
+      WEBUI_ADMIN_EMAIL: "${WEBUI_ADMIN_EMAIL:?Set WEBUI_ADMIN_EMAIL}"
+      WEBUI_ADMIN_PASSWORD: "${WEBUI_ADMIN_PASSWORD:-}"
+      ENABLE_MEMORIES: "true"
+      ENABLE_MEMORY_BACKGROUND_REVIEW: "${ENABLE_MEMORY_BACKGROUND_REVIEW:-false}"
+      WEBUI_URL: "${WEBUI_URL:-http://localhost:3000}"
+      CORS_ALLOW_ORIGIN: "${WEBUI_URL:-http://localhost:3000}"
+      WEBUI_AUTH_COOKIE_SECURE: "${WEBUI_COOKIE_SECURE:-false}"
+      WEBUI_SESSION_COOKIE_SECURE: "${WEBUI_COOKIE_SECURE:-false}"
+      EXTERNAL_CHAT_API_URL: "${EXTERNAL_CHAT_API_URL:-}"
+      EXTERNAL_CHAT_API_TOKEN: "${EXTERNAL_CHAT_API_TOKEN:-}"
+      EXTERNAL_CHAT_OWNER_EMAIL: "${WEBUI_ADMIN_EMAIL}"
+    volumes:
+      - data:/app/backend/data
+    ports:
+      - "127.0.0.1:${WEBUI_PORT:-3000}:8080"
+
+  caddy:
+    profiles: [https]
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      WEBUI_DOMAIN: "${WEBUI_DOMAIN:-localhost}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    ports:
+      - "80:80"
+      - "443:443"
+
+volumes:
+  data:
+  caddy_data:
+  caddy_config:

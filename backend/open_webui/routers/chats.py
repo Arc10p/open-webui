@@ -47,6 +47,7 @@ from open_webui.models.shared_chats import ChatShareMode, ShareChatForm, SharedC
 from open_webui.models.tags import TagModel, Tags, get_tag_id
 from open_webui.models.users import UserModel
 from open_webui.socket.main import get_event_emitter
+from open_webui.routers.external_chats import is_external_session
 from open_webui.runs import (
     get_response_streams_by_chat_id,
     has_active_runs,
@@ -1641,6 +1642,10 @@ async def update_chat_by_id(
                     status_code=status.HTTP_400_BAD_REQUEST, detail=ERROR_MESSAGES.DEFAULT('Invalid title')
                 )
             form_data.chat['title'] = title.strip()
+    if is_external_session(chat) and (
+        {'history', 'messages'} & form_data.chat.keys() or form_data.variables is not None
+    ):
+        raise HTTPException(409, 'The upstream owns this chat history.')
     if chat:
         if machine_id_of(form_data.chat) != machine_id_of(chat.chat):
             await require_chat_folder_machine(chat.folder_id, machine_id_of(form_data.chat))

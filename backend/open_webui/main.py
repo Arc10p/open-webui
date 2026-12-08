@@ -168,6 +168,7 @@ from open_webui.routers import (
     comments,
     configs,
     evaluations,
+    external_chats,
     files,
     folders,
     functions,
@@ -808,6 +809,7 @@ app.include_router(activity.router, prefix='/api/v1/activity', tags=['activity']
 app.include_router(apps.router, prefix='/api/v1/apps', tags=['apps'])
 app.include_router(channels.router, prefix='/api/v1/channels', tags=['channels'])
 app.include_router(chats.router, prefix='/api/v1/chats', tags=['chats'])
+app.include_router(external_chats.router, prefix='/api/v1/external-chats', tags=['external-chats'])
 app.include_router(comments.router, prefix='/api/v1/comments', tags=['comments'])
 app.include_router(notes.router, prefix='/api/v1/notes', tags=['notes'])
 app.include_router(search.router, prefix='/api/v1/search', tags=['search'])
@@ -1263,6 +1265,8 @@ async def chat_completion(
         chat_id = form_data.pop('chat_id', None) or ''
         chat_variables = form_data.pop('chat_variables', None)
         existing_chat = await Chats.get_chat_metadata_by_id(chat_id) if is_saved_chat_id(chat_id) else None
+        if external_chats.is_external_session(existing_chat):
+            raise HTTPException(409, 'This chat uses its bound upstream session.')
         # Also when the user answers or writes in the sub-agent's own chat.
         request.state.subagent = bool(existing_chat and (existing_chat.meta or {}).get('type') == 'subagent')
         if existing_chat and existing_chat.user_id != user.id:
@@ -2539,6 +2543,7 @@ async def get_app_config(request: Request):
                     'enable_automations': config.get('automations.enable'),
                     'enable_automation_webhooks': config.get('automations.webhooks.enable'),
                     'enable_notes': config.get('notes.enable'),
+                    'enable_external_chats': external_chats.visible_to(user),
                     'enable_comments': config.get('comments.enable'),
                     'enable_notifications': config.get('notifications.enable'),
                     'enable_context_compaction': config.get('chat.context_compaction.enable'),
