@@ -528,6 +528,7 @@ type Config = {
 		enable_automations?: boolean;
 		enable_automation_webhooks?: boolean;
 		enable_calendar?: boolean;
+		enable_external_chats?: boolean;
 		enable_calendar_subscriptions?: boolean;
 		enable_calendar_caldav?: boolean;
 		enable_calendar_publishing?: boolean;

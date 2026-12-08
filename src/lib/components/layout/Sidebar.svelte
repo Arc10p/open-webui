@@ -4,6 +4,7 @@
 	import Sortable from 'sortablejs';
 
 	import { goto } from '$app/navigation';
+	import ExternalChatIcon from '$lib/components/icons/GlobeAlt.svelte';
 	import type { AppLayoutContext } from '$lib/types';
 	import { pageTabKey } from '$lib/components/chat/Tabs/tabs';
 	import { page } from '$app/stores';
@@ -1927,6 +1928,17 @@
 						</div>
 					</div>
 
+					{#if $config?.features?.enable_external_chats && $user?.role === 'admin'}
+						<a
+							href="/external-chats"
+							aria-current={$page.url.pathname === '/external-chats' ? 'page' : undefined}
+							class="mx-1 flex h-7.5 items-center gap-2 rounded-xl px-2 transition hover:bg-base-100 dark:hover:bg-base-900"
+							on:click={itemClickHandler}
+						>
+							<ExternalChatIcon className="size-4 shrink-0" />
+							外部会话
+						</a>
+					{/if}
 					<div class="flex flex-col space-y-1.5" use:sortableSections>
 						{#each visibleSections as sectionId (sectionId)}
 							<div data-section-id={sectionId}>
